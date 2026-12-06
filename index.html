@@ -111,7 +111,7 @@ img{max-width:100%}
     <div class="hero-meta">
       <span class="chip"><b>5</b>&nbsp; Virtual Machines</span>
       <span class="chip"><b>2</b>&nbsp; Network Segments</span>
-      <span class="chip"><b>4</b>&nbsp; CVEs &amp; Findings</span>
+      <span class="chip"><b>6</b>&nbsp; CVEs &amp; Findings</span>
       <span class="chip"><b>1</b>&nbsp; Gold Flag</span>
     </div>
   </div>
@@ -198,6 +198,7 @@ svg .nrole{font-family:"JetBrains Mono",monospace;font-size:9.5px;fill:var(--dim
           <path class="apath" data-k="2" d="M360,280 L690,180"/>            <!-- www -> DC01 (pivot) -->
           <path class="apath" data-k="3" d="M360,300 L690,360"/>            <!-- www -> FS01 (loot) -->
           <path class="apath" data-k="4" d="M770,230 L770,320"/>            <!-- FS01 -> DC01 (jarcher/escalation) -->
+          <path class="apath" data-k="5" d="M170,225 L170,398"/>            <!-- kali -> MAIL-DMZ (phishing) -->
         </g>
 
         <!-- DMZ nodes -->
@@ -361,6 +362,22 @@ svg .nrole{font-family:"JetBrains Mono",monospace;font-size:9.5px;fill:var(--dim
     </div>
   </div>
 
+  <div class="stage" data-stage="6" data-paths="5">
+    <div class="wrap">
+      <div class="idx" style="-webkit-text-stroke-color:var(--grn)">ALT</div>
+      <div>
+        <div class="phase">Alternate Vector · Social Engineering</div>
+        <h3>Or just phish the admin.</h3>
+        <p>There was an easier door all along — the human. We abuse the mail server (which authenticates no one) to spoof an internal "IT Support" email, send the web admin to a pixel-perfect clone of the WordPress login, and capture the password he types. He reuses it on the domain, so one click becomes domain access.</p>
+        <div class="tags"><span class="cve">Mail Spoofing</span><span>No SPF/DKIM/DMARC</span><span>Credential Harvest</span></div>
+        <div class="term" data-term='[{"p":"kali@attacker","c":"python3 send.py   # spoof it-support@zentra.local"},{"ok":"[+] phish relayed via MAIL-DMZ to ibrahim"},{"o":"// admin opens the cloned wp-login, submits:"},{"warn":"CAPTURED  ibrahim : ********"},{"p":"kali@attacker","c":"smbclient -L //DC01 -U ibrahim"},{"ok":"[+] valid domain login - password reused"}]'>
+          <div class="bar"><i></i><i></i><i></i><span class="t">phish — mail-dmz</span></div>
+          <div class="body"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="stage" data-stage="5" data-paths="0,1,2,3,4">
     <div class="wrap">
       <div class="idx">05</div>
@@ -405,6 +422,8 @@ svg .nrole{font-family:"JetBrains Mono",monospace;font-size:9.5px;fill:var(--dim
       <div class="fcard reveal"><div class="top"><span class="fid">FND-02 · CVE-2020-25213</span><span class="sev c">Critical</span></div><h3>WP File Manager RCE</h3><p>WP File Manager (v6.0) exposes an unauthenticated upload endpoint with a public exploit — a second, independent path to code execution on WWW-PUB.</p></div>
       <div class="fcard reveal"><div class="top"><span class="fid">FND-03 · Credential Reuse</span><span class="sev c">Critical</span></div><h3>Shared Web / Domain Secret</h3><p>The WordPress database password is identical to the <span class="mono">svc-wp</span> Active Directory account, turning a web compromise into a foothold on the domain.</p></div>
       <div class="fcard reveal"><div class="top"><span class="fid">FND-04 · Info Disclosure</span><span class="sev h">High</span></div><h3>Plaintext Creds on Open Share</h3><p>A world-readable file share stores a backup archive containing cleartext domain credentials, exposing the privileged <span class="mono">jarcher</span> account to any authenticated user.</p></div>
+      <div class="fcard reveal"><div class="top"><span class="fid">FND-05 · Mail Spoofing</span><span class="sev h">High</span></div><h3>Forgeable Internal Email</h3><p>The mail relay accepts unauthenticated internal mail and the domain publishes no SPF/DKIM/DMARC, letting an attacker forge "IT Support" emails to phish staff.</p></div>
+      <div class="fcard reveal"><div class="top"><span class="fid">FND-06 · Social Engineering</span><span class="sev c">Critical</span></div><h3>Phish &rarr; Credential Reuse</h3><p>A cloned WordPress login harvests the admin's password, which — with reuse and no MFA — is a valid domain credential. One click becomes internal access.</p></div>
     </div>
   </div>
 </section>
@@ -563,6 +582,12 @@ footer{padding:34px 24px;border-top:1px solid var(--line);display:flex;justify-c
     <div class="pips"><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
     <div class="eng">Plain English · <b>total domain takeover</b></div>
   </div>
+  <div class="floatie" data-f="6">
+    <div class="fhd"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z"/><path d="M3 7l9 6 9-6"/></svg></div>
+      <div><div class="lbl">Alt · Phishing</div><div class="ttl">Trick the human</div></div></div>
+    <p class="exp">Instead of hacking the software, hack the person: a fake internal email sends the admin to a perfect copy of the login page, and he hands over a password that also unlocks the domain.</p>
+    <div class="eng">Plain English · <b>one click = domain access</b></div>
+  </div>
 </div>
 
 <!-- ============ SCRIPTS ============ -->
@@ -634,7 +659,7 @@ footer{padding:34px 24px;border-top:1px solid var(--line);display:flex;justify-c
   /* network map: draw paths + light nodes per kill-chain stage */
   var paths=Array.prototype.slice.call(document.querySelectorAll("#paths .apath"));
   paths.forEach(function(p){var L=p.getTotalLength();p.style.strokeDasharray=L;p.style.strokeDashoffset=L;p.style.opacity=0;});
-  var nodeMap={0:["kali","www"],1:["www"],2:["www","dc"],3:["www","fs"],4:["fs","dc"]};
+  var nodeMap={0:["kali","www"],1:["www"],2:["www","dc"],3:["www","fs"],4:["fs","dc"],5:["kali","mail"]};
   function setPaths(active){
     paths.forEach(function(p){
       var k=p.getAttribute("data-k");
@@ -692,7 +717,7 @@ footer{padding:34px 24px;border-top:1px solid var(--line);display:flex;justify-c
   }else{
     // reduced / no GSAP: reveal all terminals + full path
     stages.forEach(function(st){typeTerm(st.querySelector(".term"));});
-    setPaths(["0","1","2","3","4"]);
+    setPaths(["0","1","2","3","4","5"]);
   }
   function hideFloaties(){document.querySelectorAll("#floaties .floatie").forEach(function(f){f.classList.remove("show");});}
   if(window.ScrollTrigger && !reduce){
