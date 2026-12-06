@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Project 24 — ZENTRA Red Team Story</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Anton&display=swap" rel="stylesheet">
+<style>
+/* ===== Design tokens & base =====
+   Palette: near-black canvas, neon red (#ff2b3e) + terminal green (#3bff9e) accents.
+   Display: Anton (kinetic hero) + Space Grotesk (UI). Mono: JetBrains Mono (terminal). */
+:root{
+  --bg:#07080a; --bg2:#0c0e12; --panel:#101318; --line:#1c2027;
+  --ink:#e9edf2; --mut:#8b94a3; --dim:#5a626f;
+  --red:#ff2b3e; --red2:#ff6472; --grn:#3bff9e; --grn2:#9effd1;
+  --crit:#ff2b3e; --high:#ff8a3c; --med:#ffd23c;
+  --maxw:1180px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Space Grotesk",system-ui,sans-serif;
+  line-height:1.5;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+h1,h2,h3{margin:0;line-height:1.02;font-weight:700}
+a{color:inherit}
+.mono{font-family:"JetBrains Mono",monospace}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
+section{position:relative}
+.eyebrow{font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--red);margin-bottom:18px}
+.eyebrow.g{color:var(--grn)}
+img{max-width:100%}
+::selection{background:var(--red);color:#fff}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<!-- ============ GLOBAL CHROME ============ -->
+<style>
+#cursor,#cursorDot{position:fixed;top:0;left:0;z-index:9999;pointer-events:none;border-radius:50%;mix-blend-mode:difference}
+#cursor{width:34px;height:34px;border:1.5px solid #fff;transform:translate(-50%,-50%);transition:width .25s,height .25s,background .25s,border-color .25s}
+#cursorDot{width:5px;height:5px;background:#fff;transform:translate(-50%,-50%)}
+#cursor.grow{width:64px;height:64px;background:rgba(255,43,62,.18);border-color:var(--red)}
+#progress{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--red),var(--grn));z-index:9998}
+#nav{position:fixed;top:0;left:0;right:0;z-index:9000;display:flex;align-items:center;justify-content:space-between;
+  padding:16px 24px;mix-blend-mode:difference}
+#nav .brand{font-family:"JetBrains Mono",monospace;font-weight:700;letter-spacing:.18em;font-size:13px}
+#nav .brand b{color:var(--red)}
+#navlinks{display:flex;gap:22px;font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+#navlinks a{text-decoration:none;opacity:.8}
+#navlinks a:hover{opacity:1}
+@media (max-width:720px){#navlinks{display:none}#cursor,#cursorDot{display:none}}
+.magnet{display:inline-block;will-change:transform}
+</style>
+<div id="progress"></div>
+<div id="cursor"></div><div id="cursorDot"></div>
+<nav id="nav">
+  <div class="brand">PRJ_<b>24</b> // ZENTRA</div>
+  <div id="navlinks">
+    <a href="#mission">Mission</a>
+    <a href="#arch">Lab</a>
+    <a href="#chain">Kill Chain</a>
+    <a href="#findings">Findings</a>
+    <a href="#team">Team</a>
+  </div>
+</nav>
+
+<!-- ============ HERO ============ -->
+<style>
+#hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;position:relative;overflow:hidden;padding:0 24px}
+#grid{position:absolute;inset:0;z-index:0;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:46px 46px;opacity:.35;mask-image:radial-gradient(circle at 50% 42%,#000 0%,transparent 72%);
+  -webkit-mask-image:radial-gradient(circle at 50% 42%,#000 0%,transparent 72%)}
+#scan{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.5;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 2px,transparent 2px 4px);animation:scan 8s linear infinite}
+@keyframes scan{to{background-position:0 400px}}
+.hero-inner{position:relative;z-index:3;max-width:var(--maxw);margin:0 auto;width:100%}
+.hero-tag{font-family:"JetBrains Mono",monospace;color:var(--grn);font-size:13px;letter-spacing:.3em;text-transform:uppercase;margin-bottom:24px;display:flex;align-items:center;gap:12px}
+.hero-tag .dot{width:9px;height:9px;border-radius:50%;background:var(--grn);box-shadow:0 0 14px var(--grn);animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+.hero h1{font-family:"Anton",sans-serif;font-weight:400;letter-spacing:.01em;
+  font-size:clamp(56px,15vw,220px);line-height:.86;text-transform:uppercase}
+.hero h1 .l2{color:transparent;-webkit-text-stroke:1.5px var(--ink)}
+.glitch{position:relative;display:inline-block}
+.glitch::before,.glitch::after{content:attr(data-t);position:absolute;left:0;top:0;width:100%;overflow:hidden;clip-path:inset(0)}
+.glitch::before{color:var(--red);transform:translate(-3px,0);animation:gl1 3s infinite steps(2)}
+.glitch::after{color:var(--grn);transform:translate(3px,0);animation:gl2 2.4s infinite steps(2)}
+@keyframes gl1{0%,92%,100%{clip-path:inset(0 0 100% 0)}93%{clip-path:inset(10% 0 60% 0)}96%{clip-path:inset(70% 0 10% 0)}}
+@keyframes gl2{0%,90%,100%{clip-path:inset(100% 0 0 0)}91%{clip-path:inset(60% 0 20% 0)}95%{clip-path:inset(20% 0 55% 0)}}
+.hero-sub{margin-top:30px;max-width:640px;color:var(--mut);font-size:clamp(15px,1.8vw,19px)}
+.hero-meta{margin-top:34px;display:flex;flex-wrap:wrap;gap:10px}
+.chip{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;
+  border:1px solid var(--line);border-radius:999px;padding:7px 14px;color:var(--mut);background:rgba(255,255,255,.015)}
+.chip b{color:var(--red)}
+.scrollcue{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);z-index:3;
+  font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.3em;color:var(--dim);text-transform:uppercase;text-align:center}
+.scrollcue span{display:block;width:1px;height:38px;margin:10px auto 0;background:linear-gradient(var(--red),transparent);animation:cue 1.8s infinite}
+@keyframes cue{0%{opacity:0;transform:scaleY(0);transform-origin:top}50%{opacity:1}100%{opacity:0;transform:scaleY(1);transform-origin:bottom}}
+</style>
+<section id="hero" class="hero">
+  <div id="grid"></div><div id="scan"></div>
+  <div class="hero-inner">
+    <div class="hero-tag"><span class="dot"></span>Authorized Red-Team Engagement · Lab-Isolated</div>
+    <h1>
+      <span class="glitch" data-t="PROJECT 24">PROJECT 24</span><br>
+      <span class="l2">// ZENTRA</span>
+    </h1>
+    <p class="hero-sub">A full-chain offensive security capstone — from a single exposed WordPress plugin to Domain Admin. Built from scratch, five machines, two network segments, one gold flag.</p>
+    <div class="hero-meta">
+      <span class="chip"><b>5</b>&nbsp; Virtual Machines</span>
+      <span class="chip"><b>2</b>&nbsp; Network Segments</span>
+      <span class="chip"><b>4</b>&nbsp; CVEs &amp; Findings</span>
+      <span class="chip"><b>1</b>&nbsp; Gold Flag</span>
+    </div>
+  </div>
+  <div class="scrollcue">Scroll to breach<span></span></div>
+</section>
+
+<!-- ============ MISSION ============ -->
+<style>
+#mission{padding:140px 0}
+.mission-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:60px;align-items:start}
+.big-stmt{font-family:"Space Grotesk";font-weight:700;font-size:clamp(26px,3.6vw,46px);line-height:1.12;letter-spacing:-.01em}
+.big-stmt .hl{color:var(--red)}
+.big-stmt .hg{color:var(--grn)}
+.mission-side{border-left:1px solid var(--line);padding-left:28px}
+.mission-side h3{font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--grn);margin-bottom:14px}
+.mission-side p{color:var(--mut);font-size:15px;margin:0 0 20px}
+.obj{display:flex;gap:12px;align-items:baseline;padding:11px 0;border-top:1px dashed var(--line);font-family:"JetBrains Mono",monospace;font-size:13px}
+.obj .n{color:var(--red)}
+.reveal{opacity:0;transform:translateY(34px)}
+@media (max-width:860px){.mission-grid{grid-template-columns:1fr;gap:34px}.mission-side{border-left:0;border-top:1px solid var(--line);padding:28px 0 0}}
+</style>
+<section id="mission">
+  <div class="wrap mission-grid">
+    <div>
+      <div class="eyebrow reveal">01 — The Mission</div>
+      <p class="big-stmt reveal">ZENTRA hired us to answer one question: <span class="hl">if an attacker finds the front door,</span> how deep can they go? <span class="hg">We went all the way to the crown jewels</span> — and documented every step so they can lock it shut.</p>
+    </div>
+    <div class="mission-side reveal">
+      <h3>Scope &amp; Rules of Engagement</h3>
+      <p>A contained, authorized lab replica of the ZENTRA estate. Start from the attacker's position on the DMZ with zero credentials. Prove impact, capture evidence, cause no damage, change nothing permanent.</p>
+      <div class="obj"><span class="n">GOAL_0</span><span>Breach the public web application</span></div>
+      <div class="obj"><span class="n">GOAL_1</span><span>Pivot from DMZ into the internal CORE network</span></div>
+      <div class="obj"><span class="n">GOAL_2</span><span>Compromise the domain &amp; capture <span class="mono" style="color:var(--grn)">gold.txt</span></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ARCHITECTURE ============ -->
+<style>
+#arch{padding:120px 0 140px;background:
+  radial-gradient(1200px 500px at 80% 0%,rgba(255,43,62,.06),transparent 60%),var(--bg2)}
+.arch-head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;margin-bottom:46px}
+.arch-head h2{font-family:"Anton";font-weight:400;text-transform:uppercase;font-size:clamp(34px,6vw,76px);line-height:.9}
+.arch-head p{color:var(--mut);max-width:360px;font-size:15px}
+.mapbox{position:relative;border:1px solid var(--line);border-radius:16px;background:
+  linear-gradient(var(--bg) 0 0) padding-box,var(--panel);overflow:hidden}
+.mapbox .seglabel{position:absolute;font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;z-index:4}
+.legend{display:flex;gap:22px;flex-wrap:wrap;margin-top:22px;font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--mut)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+svg .node rect{transition:all .4s}
+svg .node.on rect{stroke-width:2.4}
+svg .nlabel{font-family:"JetBrains Mono",monospace;font-size:12px;fill:var(--ink)}
+svg .nip{font-family:"JetBrains Mono",monospace;font-size:10.5px;fill:var(--mut)}
+svg .nrole{font-family:"JetBrains Mono",monospace;font-size:9.5px;fill:var(--dim);letter-spacing:.08em}
+</style>
+<section id="arch">
+  <div class="wrap">
+    <div class="arch-head">
+      <div>
+        <div class="eyebrow reveal">02 — The Battlefield</div>
+        <h2 class="reveal">LAB<br>ARCHITECTURE</h2>
+      </div>
+      <p class="reveal">Two isolated segments. The attacker owns the DMZ but has <b style="color:var(--ink)">no route</b> to CORE. Only <span style="color:var(--red)">WWW-PUB</span> — dual-homed across both — can bridge the gap. That bridge is the whole game.</p>
+    </div>
+    <div class="mapbox reveal">
+      <svg id="netmap" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet" style="display:block;width:100%;height:auto">
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3" orient="auto">
+            <path d="M0,0 L7,3 L0,6 Z" fill="var(--red)"/>
+          </marker>
+          <linearGradient id="dmzg" x1="0" x2="1"><stop offset="0" stop-color="#ff2b3e" stop-opacity=".09"/><stop offset="1" stop-color="#ff2b3e" stop-opacity="0"/></linearGradient>
+          <linearGradient id="coreg" x1="0" x2="1"><stop offset="0" stop-color="#3bff9e" stop-opacity="0"/><stop offset="1" stop-color="#3bff9e" stop-opacity=".09"/></linearGradient>
+        </defs>
+        <!-- segment zones -->
+        <rect x="24" y="24" width="470" height="512" rx="12" fill="url(#dmzg)" stroke="#2a1b1f"/>
+        <rect x="506" y="24" width="470" height="512" rx="12" fill="url(#coreg)" stroke="#172a22"/>
+        <text x="44" y="52" class="seglabel" fill="#ff6472">DMZ · 10.10.240.0/24</text>
+        <text x="956" y="52" class="seglabel" fill="#9effd1" text-anchor="end">CORE · 172.16.240.0/24</text>
+
+        <!-- attack path lines (animated via JS: stroke-dashoffset) -->
+        <g id="paths" fill="none" stroke="var(--red)" stroke-width="2" stroke-dasharray="7 6">
+          <path class="apath" data-k="0" d="M170,180 L170,250"/>            <!-- kali -> www (recon/foothold) -->
+          <path class="apath" data-k="1" d="M300,290 C430,330 440,360 300,400"/> <!-- www internal loop (creds) -->
+          <path class="apath" data-k="2" d="M360,280 L690,180"/>            <!-- www -> DC01 (pivot) -->
+          <path class="apath" data-k="3" d="M360,300 L690,360"/>            <!-- www -> FS01 (loot) -->
+          <path class="apath" data-k="4" d="M770,230 L770,320"/>            <!-- FS01 -> DC01 (jarcher/escalation) -->
+        </g>
+
+        <!-- DMZ nodes -->
+        <g class="node" data-n="kali" transform="translate(90,130)">
+          <rect width="160" height="92" rx="10" fill="#0e1014" stroke="var(--red)"/>
+          <text x="16" y="30" class="nlabel">KALI</text>
+          <text x="16" y="52" class="nip">10.10.240.5</text>
+          <text x="16" y="74" class="nrole">ATTACKER</text>
+        </g>
+        <g class="node" data-n="www" transform="translate(220,250)">
+          <rect width="170" height="100" rx="10" fill="#0e1014" stroke="var(--red2)"/>
+          <text x="16" y="30" class="nlabel">WWW-PUB</text>
+          <text x="16" y="52" class="nip">.240.30 / .240.30</text>
+          <text x="16" y="74" class="nrole">DUAL-HOMED BRIDGE</text>
+          <circle cx="156" cy="16" r="5" fill="var(--grn)"><animate attributeName="opacity" values="1;.2;1" dur="1.6s" repeatCount="indefinite"/></circle>
+        </g>
+        <g class="node" data-n="mail" transform="translate(90,400)">
+          <rect width="160" height="92" rx="10" fill="#0e1014" stroke="#3a2a2e"/>
+          <text x="16" y="30" class="nlabel">MAIL-DMZ</text>
+          <text x="16" y="52" class="nip">10.10.240.40</text>
+          <text x="16" y="74" class="nrole">POSTFIX SMTP</text>
+        </g>
+
+        <!-- CORE nodes -->
+        <g class="node" data-n="dc" transform="translate(690,130)">
+          <rect width="170" height="100" rx="10" fill="#0e1014" stroke="var(--grn)"/>
+          <text x="16" y="30" class="nlabel">DC01</text>
+          <text x="16" y="52" class="nip">172.16.240.10</text>
+          <text x="16" y="74" class="nrole">DOMAIN CONTROLLER</text>
+          <text x="16" y="90" class="nrole" style="fill:var(--grn)">zentra.local · gold.txt</text>
+        </g>
+        <g class="node" data-n="fs" transform="translate(690,320)">
+          <rect width="170" height="92" rx="10" fill="#0e1014" stroke="#2a4a3a"/>
+          <text x="16" y="30" class="nlabel">FS01</text>
+          <text x="16" y="52" class="nip">172.16.240.20</text>
+          <text x="16" y="74" class="nrole">FILE SERVER · \\archive</text>
+        </g>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--red)"></i>DMZ host</span>
+      <span><i style="background:var(--grn)"></i>CORE host</span>
+      <span><i style="background:var(--red2)"></i>Dual-homed bridge</span>
+      <span class="mono" style="color:var(--dim)">// scroll the Kill Chain to draw the attack path</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ KILL CHAIN ============ -->
+<style>
+#chain{padding:40px 0 60px;background:var(--bg)}
+.chain-head{text-align:center;margin-bottom:10px;padding:0 24px}
+.chain-head h2{font-family:"Anton";font-weight:400;text-transform:uppercase;font-size:clamp(36px,7vw,96px);line-height:.88}
+.chain-head h2 .o{color:transparent;-webkit-text-stroke:1.4px var(--red)}
+.chain-head p{color:var(--mut);max-width:520px;margin:16px auto 0;font-size:15px}
+.stage{min-height:92vh;display:flex;align-items:center;padding:60px 0}
+.stage .wrap{display:grid;grid-template-columns:90px 1fr;gap:28px;align-items:start}
+.stage .idx{font-family:"Anton";font-size:clamp(48px,8vw,110px);color:transparent;-webkit-text-stroke:1.4px var(--line);line-height:.8}
+.stage.active .idx{-webkit-text-stroke:1.4px var(--red)}
+.stage .phase{font-family:"JetBrains Mono",monospace;font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--grn);margin-bottom:12px}
+.stage h3{font-family:"Space Grotesk";font-weight:700;font-size:clamp(26px,4vw,52px);letter-spacing:-.01em;line-height:1.04;margin-bottom:16px}
+.stage p{color:var(--mut);max-width:560px;font-size:16px;margin:0 0 22px}
+.stage .tags{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.stage .tags span{font-family:"JetBrains Mono",monospace;font-size:11px;padding:5px 11px;border:1px solid var(--line);border-radius:6px;color:var(--mut)}
+.stage .tags span.cve{border-color:var(--red);color:var(--red2)}
+.term{background:#060708;border:1px solid var(--line);border-radius:10px;overflow:hidden;max-width:620px;box-shadow:0 30px 60px -30px #000}
+.term .bar{display:flex;align-items:center;gap:7px;padding:10px 13px;border-bottom:1px solid var(--line);background:#0b0d10}
+.term .bar i{width:11px;height:11px;border-radius:50%;background:#2a2f38}
+.term .bar i:nth-child(1){background:#ff5f57}.term .bar i:nth-child(2){background:#febc2e}.term .bar i:nth-child(3){background:#28c840}
+.term .bar .t{margin-left:8px;font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--dim)}
+.term .body{padding:15px 16px;font-family:"JetBrains Mono",monospace;font-size:13px;line-height:1.7;min-height:92px;white-space:pre-wrap;word-break:break-word}
+.term .body .p{color:var(--grn)}.term .body .c{color:var(--ink)}.term .body .o{color:var(--mut)}.term .body .ok{color:var(--grn)}.term .body .warn{color:var(--red2)}
+.cursorblink::after{content:"▋";color:var(--red);animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+@media (max-width:720px){.stage .wrap{grid-template-columns:1fr}.stage .idx{font-size:60px}}
+</style>
+<section id="chain">
+  <div class="chain-head reveal">
+    <div class="eyebrow" style="text-align:center">03 — The Breach</div>
+    <h2>KILL <span class="o">CHAIN</span></h2>
+    <p>Six moves from the open internet to the domain's crown jewels. Watch the map above redraw as each stage lands.</p>
+  </div>
+
+  <div class="stage" data-stage="0" data-paths="0">
+    <div class="wrap">
+      <div class="idx">00</div>
+      <div>
+        <div class="phase">Reconnaissance</div>
+        <h3>Map the attack surface.</h3>
+        <p>From Kali, an Nmap sweep and an aggressive WPScan fingerprint the public host — exposing a WordPress install and, crucially, two outdated, vulnerable plugins plus a valid author account.</p>
+        <div class="tags"><span>nmap -sV -p-</span><span>wpscan --enumerate</span><span>OSINT</span></div>
+        <div class="term" data-term='[{"p":"kali@attacker","c":"nmap -sV -p- 10.10.240.30"},{"o":"22/tcp  open  ssh\n80/tcp  open  http   Apache / WordPress"},{"p":"kali@attacker","c":"wpscan --url http://10.10.240.30 --enumerate ap,u"},{"ok":"[+] salon-booking-system  v10.2  (vulnerable)"},{"ok":"[+] wp-file-manager       v6.0   (vulnerable)"},{"warn":"[i] user(s) identified: ibrahim"}]'>
+          <div class="bar"><i></i><i></i><i></i><span class="t">recon — kali</span></div>
+          <div class="body"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="1" data-paths="0">
+    <div class="wrap">
+      <div class="idx">01</div>
+      <div>
+        <div class="phase">Initial Foothold</div>
+        <h3>Walk through the front door.</h3>
+        <p>The Salon Booking plugin accepts an unauthenticated file upload. A disguised payload lands in the uploads directory and, once Apache is coaxed into executing it, yields remote command execution on WWW-PUB as <span class="mono" style="color:var(--red2)">www-data</span>.</p>
+        <div class="tags"><span class="cve">CVE-2024-3229</span><span>Unauth File Upload</span><span>RCE</span></div>
+        <div class="term" data-term='[{"p":"kali@attacker","c":"curl -F file=@payload ...admin-ajax.php"},{"o":"{\"success\":true,\"file\":\"••••••_shell\"}"},{"p":"kali@attacker","c":"curl .../uploads/•••••?cmd=id"},{"ok":"uid=33(www-data) gid=33(www-data)"},{"warn":">> FOOTHOLD ESTABLISHED on WWW-PUB"}]'>
+          <div class="bar"><i></i><i></i><i></i><span class="t">exploit — www-pub</span></div>
+          <div class="body"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="2" data-paths="0,1">
+    <div class="wrap">
+      <div class="idx">02</div>
+      <div>
+        <div class="phase">Credential Exposure</div>
+        <h3>The secret that unlocks the domain.</h3>
+        <p>The WordPress database password sits in a container environment variable — and it was reused verbatim for a real Active Directory service account, <span class="mono" style="color:var(--grn)">ZENTRA\svc-wp</span>. One web secret is now a domain credential.</p>
+        <div class="tags"><span class="cve">Credential Reuse</span><span>Secret Sprawl</span></div>
+        <div class="term" data-term='[{"p":"www-data@www-pub","c":"printenv WORDPRESS_DB_PASSWORD"},{"warn":"••••••••"},{"o":"// same string also authenticates:"},{"ok":"ZENTRA\\svc-wp  →  VALID DOMAIN LOGIN"}]'>
+          <div class="bar"><i></i><i></i><i></i><span class="t">loot — www-pub</span></div>
+          <div class="body"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="3" data-paths="0,1,2,3">
+    <div class="wrap">
+      <div class="idx">03</div>
+      <div>
+        <div class="phase">The Pivot</div>
+        <h3>Cross the air gap.</h3>
+        <p>Kali can't route to CORE — but WWW-PUB is dual-homed. Tunnelling through the compromised bridge, the attacker reaches the internal file server and domain controller that were supposed to be unreachable.</p>
+        <div class="tags"><span>SSH Tunnel</span><span>Dual-Homed Pivot</span><span>Lateral Movement</span></div>
+        <div class="term" data-term='[{"p":"kali@attacker","c":"ssh -L 445:172.16.240.20:445 svc-wp@www-pub"},{"ok":"[+] tunnel up → CORE reachable"},{"p":"kali@attacker","c":"nc -vz 172.16.240.10 445   (via bridge)"},{"ok":"DC01:445 open  ·  FS01:445 open"}]'>
+          <div class="bar"><i></i><i></i><i></i><span class="t">pivot — bridge</span></div>
+          <div class="body"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="4" data-paths="0,1,2,3">
+    <div class="wrap">
+      <div class="idx">04</div>
+      <div>
+        <div class="phase">Loot the Share</div>
+        <h3>Credentials left in the open.</h3>
+        <p>FS01 exposes a world-readable <span class="mono">\\archive</span> share holding <span class="mono">config-backup.zip</span>. Inside, a plaintext ops note hands over <span class="mono" style="color:var(--grn)">ZENTRA\jarcher</span> — a member of the privileged <span class="mono">Archive_Owners</span> group.</p>
+        <div class="tags"><span class="cve">Plaintext Credential Storage</span><span>Info Disclosure</span></div>
+        <div class="term" data-term='[{"p":"svc-wp@core","c":"smbclient //FS01/archive -c get config-backup.zip"},{"ok":"getting file config-backup.zip ... done"},{"p":"svc-wp@core","c":"unzip -p config-backup.zip OpsNote.txt"},{"warn":"ZENTRA\\jarcher : ••••••  (Archive_Owners)"}]'>
+          <div class="bar"><i></i><i></i><i></i><span class="t">loot — fs01</span></div>
+          <div class="body"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="stage" data-stage="5" data-paths="0,1,2,3,4">
+    <div class="wrap">
+      <div class="idx">05</div>
+      <div>
+        <div class="phase">Domain Escalation</div>
+        <h3>Game over: Domain Admin.</h3>
+        <p>On DC01, a scheduled task runs as a Domain Admin service account — a direct path to full domain compromise and a DCSync of the directory. The engagement ends with the crown jewel in hand: <span class="mono" style="color:var(--grn)">gold.txt</span>.</p>
+        <div class="tags"><span>Scheduled Task Abuse</span><span>DCSync</span><span>Domain Admin</span></div>
+        <div class="term" data-term='[{"p":"attacker@core","c":"schtasks /query → runs as ZENTRA\\da-svc"},{"o":"da-svc ∈ Domain Admins"},{"p":"attacker@core","c":"secretsdump / DCSync zentra.local"},{"ok":"[+] domain compromised"},{"warn":"gold.txt → ZENTRA-GOLD-FLAG ✓"}]'>
+          <div class="bar"><i></i><i></i><i></i><span class="t">pwn — dc01</span></div>
+          <div class="body"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ FINDINGS ============ -->
+<style>
+#findings{padding:120px 0;background:var(--bg2)}
+.fhead h2{font-family:"Anton";font-weight:400;text-transform:uppercase;font-size:clamp(34px,6vw,76px);line-height:.9;margin-bottom:46px}
+.fgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.fcard{border:1px solid var(--line);border-radius:14px;padding:26px;background:var(--panel);position:relative;overflow:hidden;transition:transform .4s,border-color .4s}
+.fcard:hover{transform:translateY(-6px);border-color:var(--red)}
+.fcard::after{content:"";position:absolute;right:-40px;top:-40px;width:120px;height:120px;border-radius:50%;background:radial-gradient(circle,rgba(255,43,62,.14),transparent 70%)}
+.fcard .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.fid{font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--mut);letter-spacing:.08em}
+.sev{font-family:"JetBrains Mono",monospace;font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:5px 10px;border-radius:999px;color:#07080a}
+.sev.c{background:var(--crit)}.sev.h{background:var(--high)}.sev.m{background:var(--med)}
+.fcard h3{font-size:21px;margin-bottom:10px;letter-spacing:-.01em}
+.fcard p{color:var(--mut);font-size:14.5px;margin:0}
+@media (max-width:720px){.fgrid{grid-template-columns:1fr}}
+</style>
+<section id="findings">
+  <div class="wrap">
+    <div class="fhead">
+      <div class="eyebrow reveal">04 — The Damage</div>
+      <h2 class="reveal">FINDINGS<br>REGISTER</h2>
+    </div>
+    <div class="fgrid">
+      <div class="fcard reveal"><div class="top"><span class="fid">FND-01 · CVE-2024-3229</span><span class="sev c">Critical</span></div><h3>Unauthenticated File Upload</h3><p>The Salon Booking System plugin (v10.2) lets an anonymous visitor upload arbitrary files, leading directly to remote code execution on the web server.</p></div>
+      <div class="fcard reveal"><div class="top"><span class="fid">FND-02 · CVE-2020-25213</span><span class="sev c">Critical</span></div><h3>WP File Manager RCE</h3><p>WP File Manager (v6.0) exposes an unauthenticated upload endpoint with a public exploit — a second, independent path to code execution on WWW-PUB.</p></div>
+      <div class="fcard reveal"><div class="top"><span class="fid">FND-03 · Credential Reuse</span><span class="sev c">Critical</span></div><h3>Shared Web / Domain Secret</h3><p>The WordPress database password is identical to the <span class="mono">svc-wp</span> Active Directory account, turning a web compromise into a foothold on the domain.</p></div>
+      <div class="fcard reveal"><div class="top"><span class="fid">FND-04 · Info Disclosure</span><span class="sev h">High</span></div><h3>Plaintext Creds on Open Share</h3><p>A world-readable file share stores a backup archive containing cleartext domain credentials, exposing the privileged <span class="mono">jarcher</span> account to any authenticated user.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ REMEDIATION ============ -->
+<style>
+#fix{padding:120px 0;background:var(--bg)}
+.fix-grid{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:start}
+.fix-grid h2{font-family:"Anton";font-weight:400;text-transform:uppercase;font-size:clamp(32px,5vw,64px);line-height:.9}
+.fixlist{list-style:none;margin:0;padding:0}
+.fixrow{display:grid;grid-template-columns:34px 1fr;gap:16px;padding:20px 0;border-top:1px solid var(--line)}
+.fixrow .k{font-family:"JetBrains Mono",monospace;color:var(--grn);font-size:13px}
+.fixrow h4{margin:0 0 6px;font-size:17px}
+.fixrow p{margin:0;color:var(--mut);font-size:14px}
+@media (max-width:860px){.fix-grid{grid-template-columns:1fr;gap:28px}}
+</style>
+<section id="fix">
+  <div class="wrap fix-grid">
+    <div>
+      <div class="eyebrow g reveal">05 — The Fix</div>
+      <h2 class="reveal">REMEDIATION<br>ROADMAP</h2>
+      <p class="reveal" style="color:var(--mut);margin-top:22px;max-width:360px">Every link in the chain is independently breakable. Close any one and the path to Domain Admin collapses.</p>
+    </div>
+    <ul class="fixlist">
+      <li class="fixrow reveal"><span class="k">01</span><div><h4>Patch or replace the plugins</h4><p>Update Salon Booking &amp; WP File Manager to current releases, or remove them. Add a WAF and virtual patching for the public app.</p></div></li>
+      <li class="fixrow reveal"><span class="k">02</span><div><h4>Kill credential reuse</h4><p>Rotate the database secret, make every service account unique, and move secrets into a managed vault — never an environment variable shared with a domain login.</p></div></li>
+      <li class="fixrow reveal"><span class="k">03</span><div><h4>Purge plaintext credentials</h4><p>Remove the backup archive from the share, lock permissions to least-privilege, and audit for other cleartext secrets at rest.</p></div></li>
+      <li class="fixrow reveal"><span class="k">04</span><div><h4>Least-privilege service accounts</h4><p>Run scheduled tasks under constrained accounts — never Domain Admins. Use gMSAs and tiered administration to break the escalation path.</p></div></li>
+      <li class="fixrow reveal"><span class="k">05</span><div><h4>Isolate &amp; segment the DMZ</h4><p>Remove the dual-homed bridge or tightly firewall DMZ→CORE flows so a web compromise can never reach the domain.</p></div></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ TEAM ============ -->
+<style>
+#team{padding:120px 0;background:var(--bg2)}
+.team-head{text-align:center;margin-bottom:50px}
+.team-head h2{font-family:"Anton";font-weight:400;text-transform:uppercase;font-size:clamp(34px,6vw,76px);line-height:.9}
+.tgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.tcard{border:1px solid var(--line);border-radius:14px;padding:24px;background:var(--panel);transition:transform .4s,border-color .4s}
+.tcard:hover{transform:translateY(-6px);border-color:var(--grn)}
+.tcard .av{font-family:"Anton";font-size:40px;color:transparent;-webkit-text-stroke:1.4px var(--grn);margin-bottom:14px}
+.tcard .r{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--grn);margin-bottom:8px}
+.tcard h4{margin:0 0 8px;font-size:17px}
+.tcard p{margin:0;color:var(--mut);font-size:13.5px}
+@media (max-width:860px){.tgrid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:480px){.tgrid{grid-template-columns:1fr}}
+</style>
+<section id="team">
+  <div class="wrap">
+    <div class="team-head">
+      <div class="eyebrow g reveal">06 — The Crew</div>
+      <h2 class="reveal">THE TEAM</h2>
+    </div>
+    <div class="tgrid">
+      <div class="tcard reveal"><div class="av">A</div><div class="r">Infrastructure</div><h4>Environment &amp; Networks</h4><p>Built the DMZ and CORE segments, WWW-PUB and the mail server, and validated isolation across the estate.</p></div>
+      <div class="tcard reveal"><div class="av">B</div><div class="r">Exploitation</div><h4>Web &amp; Foothold</h4><p>Owned recon and the WordPress compromise — the file-upload chain that turned a plugin into code execution.</p></div>
+      <div class="tcard reveal"><div class="av">C</div><div class="r">Post-Exploitation</div><h4>Pivot &amp; Domain</h4><p>Drove the CORE pivot, credential looting, and the escalation to Domain Admin on DC01.</p></div>
+      <div class="tcard reveal"><div class="av">D</div><div class="r">Reporting</div><h4>Evidence &amp; Integration</h4><p>Owned the kill-chain narrative, findings register, CVSS scoring and the final report compilation.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ OUTRO ============ -->
+<style>
+#outro{min-height:78vh;display:flex;align-items:center;justify-content:center;text-align:center;position:relative;overflow:hidden;background:var(--bg)}
+#outro .g2{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:60px 60px;opacity:.25;mask-image:radial-gradient(circle at 50% 50%,#000,transparent 70%);-webkit-mask-image:radial-gradient(circle at 50% 50%,#000,transparent 70%)}
+#outro .in{position:relative;z-index:2;padding:0 24px}
+#outro h2{font-family:"Anton";font-weight:400;text-transform:uppercase;font-size:clamp(40px,10vw,150px);line-height:.86}
+#outro h2 .o{color:transparent;-webkit-text-stroke:1.6px var(--grn)}
+#outro p{color:var(--mut);font-family:"JetBrains Mono",monospace;letter-spacing:.2em;text-transform:uppercase;font-size:12px;margin-top:22px}
+footer{padding:34px 24px;border-top:1px solid var(--line);display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;
+  font-family:"JetBrains Mono",monospace;font-size:11px;color:var(--dim);letter-spacing:.1em}
+</style>
+<section id="outro">
+  <div class="g2"></div>
+  <div class="in">
+    <div class="eyebrow g" style="text-align:center">// engagement complete</div>
+    <h2>ONE DOOR.<br><span class="o">FULL DOMAIN.</span></h2>
+    <p>From an exposed plugin to Domain Admin — now locked shut.</p>
+  </div>
+</section>
+<footer>
+  <span>PROJECT 24 // ZENTRA · AUTHORIZED RED-TEAM CAPSTONE</span>
+  <span>LAB-ISOLATED · NO PRODUCTION SYSTEMS · EVIDENCE REDACTED</span>
+</footer>
+
+<!-- ============ FLOATING EXPLAINERS (plain-English overlay) ============ -->
+<style>
+#floaties{position:fixed;inset:0;z-index:8500;pointer-events:none}
+.floatie{position:absolute;right:30px;bottom:40px;width:338px;max-width:calc(100vw - 48px);
+  background:rgba(9,11,15,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--line);border-left:3px solid var(--red);border-radius:16px;padding:19px 20px 17px;
+  box-shadow:0 38px 80px -34px #000,0 0 40px -20px rgba(255,43,62,.5);
+  opacity:0;transform:translateY(28px) scale(.97);
+  transition:opacity .55s cubic-bezier(.2,.8,.2,1),transform .55s cubic-bezier(.2,.8,.2,1);pointer-events:none}
+.floatie.show{opacity:1;transform:translateY(0) scale(1)}
+.floatie .fhd{display:flex;align-items:center;gap:13px;margin-bottom:13px}
+.floatie .ic{flex:0 0 auto;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;
+  background:radial-gradient(circle at 30% 25%,rgba(255,43,62,.26),rgba(255,43,62,.04));border:1px solid rgba(255,43,62,.4)}
+.floatie .ic svg{width:23px;height:23px;stroke:var(--red2);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.floatie .lbl{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--grn)}
+.floatie .ttl{font-family:"Space Grotesk";font-weight:700;font-size:18px;line-height:1.1;margin-top:4px}
+.floatie .exp{color:var(--mut);font-size:13.5px;line-height:1.55;margin:0}
+.floatie .pips{display:flex;gap:5px;margin-top:16px}
+.floatie .pips i{height:3px;flex:1;border-radius:2px;background:var(--line);transition:background .4s}
+.floatie .pips i.on{background:var(--red)}
+.floatie .eng{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-top:12px}
+.floatie .eng b{color:var(--grn);font-weight:700}
+.floatie.win{border-left-color:var(--grn);box-shadow:0 38px 80px -34px #000,0 0 44px -20px rgba(59,255,158,.55)}
+.floatie.win .ic{border-color:rgba(59,255,158,.4);background:radial-gradient(circle at 30% 25%,rgba(59,255,158,.24),rgba(59,255,158,.04))}
+.floatie.win .ic svg{stroke:var(--grn2)}
+.floatie.win .pips i.on{background:var(--grn)}
+@media (max-width:920px){#floaties{display:none}}
+</style>
+<div id="floaties" aria-hidden="true">
+  <div class="floatie" data-f="0">
+    <div class="fhd"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></div>
+      <div><div class="lbl">Stage 00 · Recon</div><div class="ttl">Casing the building</div></div></div>
+    <p class="exp">Before touching anything, the attacker quietly maps the public website — what it runs and what's outdated. Two neglected add-ons stand out as weak spots.</p>
+    <div class="pips"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="eng">Plain English · <b>no break-in yet</b></div>
+  </div>
+  <div class="floatie" data-f="1">
+    <div class="fhd"><div class="ic"><svg viewBox="0 0 24 24"><path d="M4 21h16"/><path d="M7 21V4h7v17"/><path d="M14 4l3 1v16"/></svg></div>
+      <div><div class="lbl">Stage 01 · Foothold</div><div class="ttl">Slipping through an unlocked window</div></div></div>
+    <p class="exp">One add-on lets anyone upload a file without logging in. The attacker hides a tiny program inside a fake image and tricks the server into running it — and now controls the web server.</p>
+    <div class="pips"><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+    <div class="eng">Plain English · <b>attacker is inside the web server</b></div>
+  </div>
+  <div class="floatie" data-f="2">
+    <div class="fhd"><div class="ic"><svg viewBox="0 0 24 24"><circle cx="8" cy="9" r="4"/><path d="M11 12l8 8"/><path d="M17 18l2-2"/></svg></div>
+      <div><div class="lbl">Stage 02 · Credentials</div><div class="ttl">One password, many doors</div></div></div>
+    <p class="exp">That server's database password had been reused for a real staff login. Reading it once hands the attacker a trusted account on the company network.</p>
+    <div class="pips"><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div>
+    <div class="eng">Plain English · <b>a web secret becomes a staff login</b></div>
+  </div>
+  <div class="floatie" data-f="3">
+    <div class="fhd"><div class="ic"><svg viewBox="0 0 24 24"><path d="M2 12h20"/><path d="M7 7l-5 5 5 5"/><path d="M17 7l5 5-5 5"/></svg></div>
+      <div><div class="lbl">Stage 03 · Pivot</div><div class="ttl">Crossing into the staff-only zone</div></div></div>
+    <p class="exp">The attacker's machine can't reach the internal network directly. But the hacked web server sits on both sides — so they route straight through it like a hidden tunnel.</p>
+    <div class="pips"><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div>
+    <div class="eng">Plain English · <b>bridging into the protected network</b></div>
+  </div>
+  <div class="floatie" data-f="4">
+    <div class="fhd"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+      <div><div class="lbl">Stage 04 · Loot</div><div class="ttl">Secrets left on a shared drive</div></div></div>
+    <p class="exp">An internal shared folder is readable by everyone. Inside a "backup" file sits a plain-text note revealing an even more powerful account.</p>
+    <div class="pips"><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div>
+    <div class="eng">Plain English · <b>a stronger account, handed over</b></div>
+  </div>
+  <div class="floatie win" data-f="5">
+    <div class="fhd"><div class="ic"><svg viewBox="0 0 24 24"><path d="M3 8l4 3 5-6 5 6 4-3v10H3z"/></svg></div>
+      <div><div class="lbl">Stage 05 · Domain Admin</div><div class="ttl">Stealing the master key</div></div></div>
+    <p class="exp">A routine automated job on the main server runs as a top-level administrator. Hijacking it gives the attacker control of the entire network — and the final prize, the gold flag.</p>
+    <div class="pips"><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div>
+    <div class="eng">Plain English · <b>total domain takeover</b></div>
+  </div>
+</div>
+
+<!-- ============ SCRIPTS ============ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@studio-freight/lenis@1.0.42/dist/lenis.min.js"></script>
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia("(prefers-reduced-motion:reduce)").matches;
+  var fine = window.matchMedia("(pointer:fine)").matches;
+
+  /* progress bar */
+  var prog=document.getElementById("progress");
+  function onScroll(){var h=document.documentElement;var s=h.scrollTop/(h.scrollHeight-h.clientHeight);prog.style.width=(s*100)+"%";}
+  window.addEventListener("scroll",onScroll,{passive:true});onScroll();
+
+  /* smooth scroll (Lenis) */
+  var lenis=null;
+  if(!reduce && window.Lenis){
+    lenis=new Lenis({duration:1.1,smoothWheel:true});
+    function raf(t){lenis.raf(t);requestAnimationFrame(raf);}requestAnimationFrame(raf);
+    if(window.ScrollTrigger){lenis.on("scroll",ScrollTrigger.update);}
+  }
+  /* nav anchor smooth */
+  document.querySelectorAll('#navlinks a,.scrollcue').forEach(function(a){
+    a.addEventListener("click",function(e){
+      var href=a.getAttribute("href");if(!href||href[0]!=="#")return;
+      var el=document.querySelector(href);if(!el)return;e.preventDefault();
+      if(lenis)lenis.scrollTo(el,{offset:-10});else el.scrollIntoView({behavior:reduce?"auto":"smooth"});
+    });
+  });
+  document.querySelector(".scrollcue").addEventListener("click",function(){
+    var el=document.getElementById("mission");if(lenis)lenis.scrollTo(el);else el.scrollIntoView({behavior:"smooth"});
+  });
+
+  /* custom cursor + magnetic */
+  if(fine && !reduce){
+    var cur=document.getElementById("cursor"),dot=document.getElementById("cursorDot");
+    var cx=innerWidth/2,cy=innerHeight/2,dx=cx,dy=cy;
+    document.addEventListener("mousemove",function(e){cx=e.clientX;cy=e.clientY;dot.style.transform="translate("+cx+"px,"+cy+"px) translate(-50%,-50%)";});
+    (function loop(){dx+=(cx-dx)*.18;dy+=(cy-dy)*.18;cur.style.transform="translate("+dx+"px,"+dy+"px) translate(-50%,-50%)";requestAnimationFrame(loop);})();
+    document.querySelectorAll("a,.fcard,.tcard,.chip,.magnet,.scrollcue").forEach(function(el){
+      el.addEventListener("mouseenter",function(){cur.classList.add("grow");});
+      el.addEventListener("mouseleave",function(){cur.classList.remove("grow");});
+    });
+    /* magnetic nav links */
+    document.querySelectorAll("#navlinks a").forEach(function(el){
+      el.classList.add("magnet");
+      el.addEventListener("mousemove",function(e){var r=el.getBoundingClientRect();var mx=e.clientX-(r.left+r.width/2);var my=e.clientY-(r.top+r.height/2);el.style.transform="translate("+mx*.4+"px,"+my*.4+"px)";});
+      el.addEventListener("mouseleave",function(){el.style.transform="";});
+    });
+  }
+
+  /* reveals */
+  if(window.gsap && window.ScrollTrigger){
+    gsap.registerPlugin(ScrollTrigger);
+    if(reduce){gsap.set(".reveal",{opacity:1,y:0});}
+    else{
+      gsap.utils.toArray(".reveal").forEach(function(el){
+        gsap.to(el,{opacity:1,y:0,duration:.9,ease:"power3.out",
+          scrollTrigger:{trigger:el,start:"top 86%"}});
+      });
+    }
+  }else{
+    document.querySelectorAll(".reveal").forEach(function(e){e.style.opacity=1;e.style.transform="none";});
+  }
+
+  /* network map: draw paths + light nodes per kill-chain stage */
+  var paths=Array.prototype.slice.call(document.querySelectorAll("#paths .apath"));
+  paths.forEach(function(p){var L=p.getTotalLength();p.style.strokeDasharray=L;p.style.strokeDashoffset=L;p.style.opacity=0;});
+  var nodeMap={0:["kali","www"],1:["www"],2:["www","dc"],3:["www","fs"],4:["fs","dc"]};
+  function setPaths(active){
+    paths.forEach(function(p){
+      var k=p.getAttribute("data-k");
+      var on=active.indexOf(k)>-1;
+      var L=p.getTotalLength();
+      if(on){p.style.transition="stroke-dashoffset 1s ease,opacity .4s";p.style.strokeDashoffset=0;p.style.opacity=1;}
+      else{p.style.strokeDashoffset=L;p.style.opacity=0;}
+    });
+    var lit={};active.forEach(function(k){(nodeMap[k]||[]).forEach(function(n){lit[n]=1;});});
+    document.querySelectorAll("#netmap .node").forEach(function(nd){
+      nd.classList.toggle("on",!!lit[nd.getAttribute("data-n")]);
+    });
+  }
+
+  /* terminal typing (triggered when a stage activates) */
+  function typeTerm(term){
+    if(term.dataset.done)return;term.dataset.done="1";
+    var body=term.querySelector(".body");var lines;
+    try{lines=JSON.parse(term.getAttribute("data-term"));}catch(e){return;}
+    if(reduce){ // just render all
+      body.innerHTML=lines.map(function(l){var k=Object.keys(l)[0];var v=l[k];return k==="p"?('<span class="p">'+v+' $</span> <span class="c">'+(l.c||"")+'</span>'):('<span class="'+k+'">'+v+'</span>');}).join("\n");
+      return;
+    }
+    var i=0;body.innerHTML="";
+    function next(){
+      if(i>=lines.length){return;}
+      var l=lines[i];var k=Object.keys(l)[0];
+      var span=document.createElement("div");
+      if(k==="p"){
+        var cmd=l.c||"";
+        span.innerHTML='<span class="p">'+l.p+' $</span> <span class="c cursorblink"></span>';
+        body.appendChild(span);
+        var cs=span.querySelector(".c");var j=0;
+        (function tw(){if(j<=cmd.length){cs.textContent=cmd.slice(0,j);j++;setTimeout(tw,22);}else{cs.classList.remove("cursorblink");i++;setTimeout(next,230);}})();
+      }else{
+        span.className=k;span.textContent=l[k];span.style.opacity=0;
+        body.appendChild(span);
+        requestAnimationFrame(function(){span.style.transition="opacity .3s";span.style.opacity=1;});
+        i++;setTimeout(next,360);
+      }
+    }
+    next();
+  }
+
+  /* stage activation */
+  var stages=Array.prototype.slice.call(document.querySelectorAll(".stage"));
+  if(window.ScrollTrigger && !reduce){
+    stages.forEach(function(st){
+      ScrollTrigger.create({
+        trigger:st,start:"top 60%",end:"bottom 40%",
+        onEnter:function(){activate(st);},
+        onEnterBack:function(){activate(st);}
+      });
+    });
+  }else{
+    // reduced / no GSAP: reveal all terminals + full path
+    stages.forEach(function(st){typeTerm(st.querySelector(".term"));});
+    setPaths(["0","1","2","3","4"]);
+  }
+  function hideFloaties(){document.querySelectorAll("#floaties .floatie").forEach(function(f){f.classList.remove("show");});}
+  if(window.ScrollTrigger && !reduce){
+    ScrollTrigger.create({trigger:"#chain",start:"top 70%",end:"bottom 30%",onLeave:hideFloaties,onLeaveBack:hideFloaties});
+  }
+  function activate(st){
+    stages.forEach(function(s){s.classList.toggle("active",s===st);});
+    var ap=(st.getAttribute("data-paths")||"").split(",").filter(Boolean);
+    setPaths(ap);
+    typeTerm(st.querySelector(".term"));
+    var idx=st.getAttribute("data-stage");
+    document.querySelectorAll("#floaties .floatie").forEach(function(f){f.classList.toggle("show",f.getAttribute("data-f")===idx);});
+  }
+})();
+</script>
+</body>
+</html>
